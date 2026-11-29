@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Losowanie WARNO</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Układ: sztabowa tablica odpraw — dwie kolumny (skład / mapa), pod spodem pula map, przeniesienie stanu i dziennik */
+:root {
+  --bg: #eef0ea; --panel: #f8f9f5; --line: #cfd4c6; --fg: #1e2319; --muted: #5d6656;
+  --accent: #556b2f; --accent-fg: #ffffff;
+  --pact: #b3261e; --pact-soft: #f6dcd9; --nato: #1f4e9c; --nato-soft: #dbe5f6;
+  --played: #8a917f;
+  --f-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #161a13; --panel: #1f241b; --line: #343b2d; --fg: #e4e8dc; --muted: #9aa38f;
+  --accent: #8fa85a; --accent-fg: #141810;
+  --pact: #ef6b60; --pact-soft: #3a1f1c; --nato: #6f9be6; --nato-soft: #1b2740; --played: #6c7362; color-scheme: dark } }
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.5;
+  padding: 20px max(16px, env(safe-area-inset-right, 0px)) 48px max(16px, env(safe-area-inset-left, 0px)); }
+.wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 20px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; border-bottom: 2px solid var(--fg); padding-bottom: 10px; }
+h1 { font-family: var(--f-display); font-weight: 700; font-size: 2.3rem; letter-spacing: .04em; text-transform: uppercase; margin: 0; line-height: 1; }
+h2 { font-family: var(--f-display); font-weight: 600; font-size: 1.35rem; letter-spacing: .06em; text-transform: uppercase; margin: 0; }
+h3 { font-family: var(--f-display); font-weight: 600; font-size: 1.05rem; letter-spacing: .08em; text-transform: uppercase; margin: 0; }
+.sync { font-family: var(--f-mono); font-size: .78rem; color: var(--muted); letter-spacing: .04em; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; display: grid; gap: 14px; align-content: start; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.spread { justify-content: space-between; }
+button { font: 600 .9rem var(--f-body); border-radius: 4px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); padding: 7px 12px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-family: var(--f-display); font-size: 1.05rem; letter-spacing: .08em; text-transform: uppercase; padding: 9px 18px; }
+button.ghost { border-color: transparent; background: transparent; color: var(--muted); padding: 4px 8px; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+input[type=text], textarea { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); min-width: 0; }
+input[type=text] { flex: 1; }
+textarea { width: 100%; resize: vertical; min-height: 70px; }
+textarea.code { font-family: var(--f-mono); font-size: .75rem; word-break: break-all; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: transparent; font-family: var(--f-mono); font-weight: 500; }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 4px 3px 12px; font-size: .9rem; cursor: pointer; user-select: none; background: var(--bg); }
+.chip.off { color: var(--muted); text-decoration: line-through; opacity: .7; }
+.chip .x { border: 0; background: transparent; color: var(--muted); padding: 0 6px; font-size: 1rem; line-height: 1; }
+.hint { color: var(--muted); font-size: .85rem; margin: 0; }
+.teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.team { border-radius: 4px; padding: 10px 12px; min-height: 120px; }
+.team.pact { background: var(--pact-soft); border-top: 4px solid var(--pact); }
+.team.nato { background: var(--nato-soft); border-top: 4px solid var(--nato); }
+.team.pact h3 { color: var(--pact); } .team.nato h3 { color: var(--nato); }
+.team ol { margin: 6px 0 0; padding-left: 1.3em; display: grid; gap: 2px; font-weight: 500; }
+.mapcard { border: 1px dashed var(--line); border-radius: 4px; padding: 18px 14px; text-align: center; display: grid; gap: 4px; min-height: 120px; align-content: center; }
+.mapname { font-family: var(--f-display); font-weight: 700; font-size: 2.2rem; letter-spacing: .03em; text-transform: uppercase; line-height: 1.05; text-wrap: balance; overflow-wrap: anywhere; }
+.mapmeta { font-family: var(--f-mono); font-size: .8rem; color: var(--muted); }
+.notice { font-size: .85rem; background: var(--bg); border-left: 3px solid var(--accent); padding: 6px 10px; margin: 0; }
+.rolling { animation: flick .09s steps(2) infinite; }
+@keyframes flick { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .rolling { animation: none; } }
+.pools { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.pool { background: var(--bg); }
+.pool ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.pool li { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: 4px; }
+.pool li:hover { background: var(--panel); }
+.pool li .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; text-align: left; color: inherit; font-weight: 500; }
+.pool li.played .nm { color: var(--played); text-decoration: line-through; }
+.pool li .when { font-family: var(--f-mono); font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); }
+.count { font-family: var(--f-mono); font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.log { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+th { text-align: left; font-family: var(--f-display); letter-spacing: .08em; text-transform: uppercase; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); padding: 4px 8px; }
+td { padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.d { font-family: var(--f-mono); font-size: .78rem; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+td.p { color: var(--pact); } td.n { color: var(--nato); }
+.confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: .85rem; }
+@media (max-width: 420px) { .teams { grid-template-columns: 1fr; } .mapname { font-size: 1.8rem; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Losowanie WARNO</h1>
+    <span class="sync" id="sync">Zapis w tej przeglądarce</span>
+  </header>
+
+  <div class="grid2">
+    <section class="panel" aria-labelledby="h-sklad">
+      <div class="row spread"><h2 id="h-sklad">Skład</h2><span class="count" id="activeCount"></span></div>
+      <form class="row" id="addPlayer">
+        <input type="text" id="playerName" placeholder="Nick gracza" maxlength="40" aria-label="Nick gracza">
+        <button type="submit">Dodaj</button>
+      </form>
+      <div class="chips" id="players"></div>
+      <p class="hint" id="playersHint">Kliknij nick, żeby wyłączyć gracza z dzisiejszego losowania.</p>
+      <div class="row">
+        <button class="primary" id="rollTeams">Losuj strony</button>
+        <button id="swapTeams">Zamień strony</button>
+      </div>
+      <div class="teams">
+        <div class="team pact"><h3>Pakt Warszawski</h3><ol id="pactList"></ol></div>
+        <div class="team nato"><h3>NATO</h3><ol id="natoList"></ol></div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="h-mapa">
+      <div class="row spread">
+        <h2 id="h-mapa">Mapa</h2>
+        <div class="seg" role="group" aria-label="Tryb">
+          <button type="button" id="mode3" data-mode="3v3">3v3</button>
+          <button type="button" id="mode4" data-mode="4v4">4v4</button>
+        </div>
+      </div>
+      <div class="mapcard">
+        <div class="mapname" id="mapName">—</div>
+        <div class="mapmeta" id="mapMeta">Jeszcze nic nie wylosowano</div>
+      </div>
+      <p class="notice" id="mapNotice" hidden></p>
+      <div class="row">
+        <button class="primary" id="rollMap">Losuj mapę</button>
+        <button id="rollBoth">Losuj strony i mapę</button>
+        <button id="undoMap">Cofnij mapę</button>
+      </div>
+      <div class="row">
+        <button id="copyResult">Kopiuj wynik na Discorda</button>
+        <span class="hint" id="copyMsg" aria-live="polite"></span>
+      </div>
+      <textarea id="copyFallback" readonly hidden aria-label="Wynik do skopiowania"></textarea>
+      <p class="hint">Wylosowana mapa trafia do rozegranych i nie wypadnie, dopóki nie przejdziecie całej puli danego trybu. Potem pula zaczyna się od nowa.</p>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="h-pula">
+    <div class="row spread"><h2 id="h-pula">Pula map</h2>
+      <form class="row" id="addMap" style="flex:1; max-width: 460px;">
+        <input type="text" id="mapInput" placeholder="Nazwa mapy" maxlength="60" aria-label="Nazwa mapy">
+        <div class="seg" role="group" aria-label="Tryb nowej mapy">
+          <button type="button" id="newMode3" data-mode="3v3">3v3</button>
+          <button type="button" id="newMode4" data-mode="4v4">4v4</button>
+        </div>
+        <button type="submit">Dodaj</button>
+      </form>
+    </div>
+    <div class="pools" id="pools"></div>
+    <p class="hint">Kliknij nazwę mapy, żeby ręcznie oznaczyć ją jako rozegraną albo przywrócić do puli.</p>
+  </section>
+
+  <div class="grid2">
+    <section class="panel" aria-labelledby="h-juz">
+      <h2 id="h-juz">Już rozegrane</h2>
+      <p class="hint">Wpisz mapy, które ktoś już wylosował albo które graliście wcześniej: każdą w osobnej linii albo po przecinku. Mapy z puli zostaną oznaczone jako rozegrane, a nowe nazwy trafią do puli wybranego trybu, od razu jako rozegrane.</p>
+      <textarea id="playedInput" aria-label="Rozegrane mapy" placeholder="Mount River&#10;Twin Cities"></textarea>
+      <div class="row">
+        <div class="seg" role="group" aria-label="Tryb rozegranych map">
+          <button type="button" id="pMode3" data-mode="3v3">3v3</button>
+          <button type="button" id="pMode4" data-mode="4v4">4v4</button>
+        </div>
+        <button id="markPlayed">Oznacz jako rozegrane</button>
+      </div>
+      <p class="notice" id="playedMsg" hidden></p>
+    </section>
+
+    <section class="panel" aria-labelledby="h-kod">
+      <h2 id="h-kod">Przenieś na inny komputer</h2>
+      <p class="hint">Stan (gracze, pula, rozegrane mapy, dziennik) zapisuje się tylko w tej przeglądarce. Żeby losował ktoś inny, skopiuj kod i wyślij mu go. On wkleja kod u siebie i wczytuje.</p>
+      <div class="row"><button id="copyCode">Kopiuj kod stanu</button><span class="hint" id="codeMsg" aria-live="polite"></span></div>
+      <textarea id="codeInput" class="code" aria-label="Kod stanu" placeholder="Wklej tu kod stanu od znajomego"></textarea>
+      <div class="row"><button id="loadCode">Wczytaj kod</button></div>
+      <div class="confirm" id="loadConfirm" hidden><span>Wczytanie zastąpi wszystko, co jest teraz na tej stronie.</span><button id="loadYes">Wczytaj</button><button id="loadNo">Anuluj</button></div>
+      <p class="notice" id="loadMsg" hidden></p>
+    </section>
+  </div>
+
+  <section class="panel log" aria-labelledby="h-log">
+    <div class="row spread"><h2 id="h-log">Dziennik bitew</h2><button class="ghost" id="clearLog">Wyczyść dziennik</button></div>
+    <div class="confirm" id="clearConfirm" hidden><span>Usunąć cały dziennik?</span><button id="clearYes">Usuń</button><button id="clearNo">Anuluj</button></div>
+    <table><thead><tr><th>Kiedy</th><th>Tryb</th><th>Mapa</th><th>Pakt</th><th>NATO</th></tr></thead><tbody id="log"></tbody></table>
+    <p class="hint" id="logEmpty">Pierwsze losowanie pojawi się tutaj.</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const KEY = "warno-losowanie-stan";
+  // Startowa pula: mapy potwierdzone w źródłach. Resztę dopisujecie na stronie.
+  const DEFAULT_MAPS = [
+    ["Mount River", "3v3"], ["Twin Cities", "3v3"],
+    ["Twin Cities", "4v4"], ["Heartbreak Ridge", "4v4"], ["Crown of Crags", "4v4"]
+  ];
+  const $ = id => document.getElementById(id);
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const rnd = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
+  const shuffle = arr => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const fmt = t => { const d = new Date(t); return d.toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }); };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const norm = s => s.trim().toLowerCase().replace(/\s+/g, " ");
+
+  const fresh = () => ({
+    players: [], mode: "3v3", newMode: "3v3", playedMode: "3v3",
+    maps: DEFAULT_MAPS.map(([name, mode]) => ({ id: uid(), name, mode, played: false, at: null })),
+    teams: { pact: [], nato: [] }, current: null, history: []
+  });
+  const normalize = d => {
+    const s = Object.assign(fresh(), d || {});
+    if (!Array.isArray(s.players) || !Array.isArray(s.maps) || !Array.isArray(s.history)) throw new Error("zły format");
+    s.teams = Object.assign({ pact: [], nato: [] }, s.teams || {});
+    return s;
+  };
+
+  let S;
+  try { const raw = localStorage.getItem(KEY); S = raw ? normalize(JSON.parse(raw)) : fresh(); } catch (e) { S = fresh(); }
+  let storageOk = true;
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); storageOk = true; } catch (e) { storageOk = false; }
+    $("sync").textContent = storageOk ? "Zapis w tej przeglądarce" : "Przeglądarka blokuje zapis · stan zniknie po zamknięciu";
+  }
+  function commit() { save(); render(); }
+
+  // ---- kopiowanie ----
+  async function copyText(text, msgEl, fallbackEl) {
+    try { await navigator.clipboard.writeText(text); msgEl.textContent = "Skopiowano"; if (fallbackEl) fallbackEl.hidden = true; }
+    catch (e) {
+      msgEl.textContent = "Zaznacz i skopiuj ręcznie";
+      if (fallbackEl) { fallbackEl.value = text; fallbackEl.hidden = false; fallbackEl.select(); }
+    }
+    setTimeout(() => { msgEl.textContent = ""; }, 2500);
+  }
+  const toCode = obj => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(obj))));
+  const fromCode = code => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(code.replace(/\s+/g, "")), c => c.charCodeAt(0))));
+
+  // ---- logika ----
+  const active = () => S.players.filter(p => p.active);
+  const nameOf = id => (S.players.find(p => p.id === id) || {}).name || "?";
+
+  function rollTeams() {
+    const ids = shuffle(active().map(p => p.id));
+    let half = Math.floor(ids.length / 2);
+    if (ids.length % 2 && rnd(2)) half++;
+    S.teams = { pact: ids.slice(0, half), nato: ids.slice(half) };
+    if (ids.length === 6) S.mode = "3v3"; else if (ids.length === 8) S.mode = "4v4";
+  }
+  function rollMap() {
+    const pool = S.maps.filter(m => m.mode === S.mode);
+    if (!pool.length) { S.current = null; return { error: "Brak map " + S.mode + " w puli. Dodaj je niżej." }; }
+    let left = pool.filter(m => !m.played);
+    let reset = false;
+    if (!left.length) { pool.forEach(m => { m.played = false; m.at = null; }); left = pool; reset = true; }
+    const m = left[rnd(left.length)];
+    m.played = true; m.at = Date.now();
+    const remaining = pool.filter(x => !x.played).length;
+    S.current = { mapId: m.id, name: m.name, mode: m.mode, at: m.at, remaining };
+    S.history.unshift({ at: m.at, mode: m.mode, map: m.name, mapId: m.id, pact: S.teams.pact.map(nameOf), nato: S.teams.nato.map(nameOf) });
+    S.history = S.history.slice(0, 100);
+    return { reset };
+  }
+  function animate(target, words, done) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || words.length < 2) { done(); return; }
+    target.classList.add("rolling");
+    let i = 0;
+    const t = setInterval(() => { target.textContent = words[rnd(words.length)]; if (++i > 12) { clearInterval(t); target.classList.remove("rolling"); done(); } }, 55);
+  }
+  let notice = "", rolling = false;
+  function doRollMap(alsoTeams) {
+    if (rolling) return;
+    if (alsoTeams) rollTeams();
+    rolling = true;
+    const words = S.maps.filter(m => m.mode === S.mode).map(m => m.name);
+    animate($("mapName"), words, () => {
+      rolling = false;
+      const r = rollMap();
+      notice = r.error || (r.reset ? "Pula " + S.mode + " przeszła cały cykl, więc zaczyna się od nowa." : "");
+      commit();
+    });
+  }
+  function markPlayed() {
+    const names = $("playedInput").value.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+    const msg = $("playedMsg");
+    if (!names.length) { msg.hidden = false; msg.textContent = "Wpisz przynajmniej jedną nazwę mapy."; return; }
+    const mode = S.playedMode; let marked = 0, added = 0, already = 0;
+    const now = Date.now();
+    names.forEach(n => {
+      const m = S.maps.find(x => x.mode === mode && norm(x.name) === norm(n));
+      if (m) { if (m.played) already++; else { m.played = true; m.at = now; marked++; } }
+      else { S.maps.push({ id: uid(), name: n, mode, played: true, at: now }); added++; }
+    });
+    const parts = [];
+    if (marked) parts.push("oznaczone: " + marked);
+    if (added) parts.push("dodane do puli jako rozegrane: " + added);
+    if (already) parts.push("już były rozegrane: " + already);
+    msg.hidden = false; msg.textContent = "Pula " + mode + " · " + parts.join(", ") + ".";
+    $("playedInput").value = "";
+    commit();
+  }
+  function resultText() {
+    const c = S.current;
+    const lines = ["**WARNO " + (c ? c.mode : S.mode) + "**"];
+    lines.push("Mapa: " + (c ? c.name : "jeszcze nie wylosowana"));
+    lines.push("Pakt Warszawski: " + (S.teams.pact.map(nameOf).join(", ") || "—"));
+    lines.push("NATO: " + (S.teams.nato.map(nameOf).join(", ") || "—"));
+    return lines.join("\n");
+  }
+
+  // ---- widok ----
+  function setSeg(ids, value) { ids.forEach(i => $(i).setAttribute("aria-pressed", String($(i).dataset.mode === value))); }
+  function render() {
+    const pc = $("players"); pc.replaceChildren();
+    S.players.forEach(p => {
+      const c = el("span", "chip" + (p.active ? "" : " off"));
+      c.setAttribute("role", "button"); c.tabIndex = 0; c.setAttribute("aria-pressed", String(p.active));
+      c.append(el("span", null, p.name));
+      const x = el("button", "x", "×"); x.type = "button"; x.title = "Usuń gracza"; x.setAttribute("aria-label", "Usuń " + p.name);
+      x.onclick = e => { e.stopPropagation(); S.players = S.players.filter(q => q.id !== p.id); S.teams.pact = S.teams.pact.filter(i => i !== p.id); S.teams.nato = S.teams.nato.filter(i => i !== p.id); commit(); };
+      c.append(x);
+      const tog = () => { p.active = !p.active; commit(); };
+      c.onclick = tog; c.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tog(); } };
+      pc.append(c);
+    });
+    $("playersHint").textContent = S.players.length ? "Kliknij nick, żeby wyłączyć gracza z dzisiejszego losowania." : "Dodaj nicki wszystkich, którzy dziś grają.";
+    const n = active().length;
+    $("activeCount").textContent = n + (n === 1 ? " gracz" : " graczy") + " w grze" + (n === 6 ? " · 3v3" : n === 8 ? " · 4v4" : "");
+    $("rollTeams").disabled = n < 2; $("rollBoth").disabled = n < 2;
+    const fill = (ol, ids) => { ol.replaceChildren(); ids.forEach(id => ol.append(el("li", null, nameOf(id)))); };
+    fill($("pactList"), S.teams.pact); fill($("natoList"), S.teams.nato);
+    $("swapTeams").disabled = !(S.teams.pact.length || S.teams.nato.length);
+
+    setSeg(["mode3", "mode4"], S.mode);
+    setSeg(["newMode3", "newMode4"], S.newMode);
+    setSeg(["pMode3", "pMode4"], S.playedMode);
+
+    const cur = S.current;
+    $("mapName").textContent = cur ? cur.name : "—";
+    $("mapMeta").textContent = cur ? cur.mode + " · " + fmt(cur.at) + " · w puli zostało: " + cur.remaining : "Jeszcze nic nie wylosowano";
+    $("mapNotice").hidden = !notice; $("mapNotice").textContent = notice;
+    $("undoMap").disabled = !cur;
+
+    const pools = $("pools"); pools.replaceChildren();
+    ["3v3", "4v4"].forEach(mode => {
+      const list = S.maps.filter(m => m.mode === mode).sort((a, b) => a.name.localeCompare(b.name, "pl"));
+      const played = list.filter(m => m.played).length;
+      const box = el("div", "pool panel");
+      const head = el("div", "row spread");
+      head.append(el("h3", null, mode + (mode === "3v3" ? " · 6 graczy" : " · 8 graczy")), el("span", "count", played + " / " + list.length + " rozegrane"));
+      const bar = el("div", "bar"); const i = el("i"); i.style.width = (list.length ? played / list.length * 100 : 0) + "%"; bar.append(i);
+      const ul = el("ul");
+      if (!list.length) ul.append(el("li", "hint", "Brak map w tym trybie."));
+      list.forEach(m => {
+        const li = el("li", m.played ? "played" : "");
+        const nm = el("button", "ghost nm", m.name); nm.type = "button";
+        nm.title = m.played ? "Przywróć do puli" : "Oznacz jako rozegraną";
+        nm.onclick = () => { m.played = !m.played; m.at = m.played ? Date.now() : null; commit(); };
+        const x = el("button", "ghost", "×"); x.type = "button"; x.title = "Usuń z puli"; x.setAttribute("aria-label", "Usuń " + m.name);
+        x.onclick = () => { S.maps = S.maps.filter(q => q.id !== m.id); commit(); };
+        li.append(nm, el("span", "when", m.played && m.at ? fmt(m.at) : ""), x);
+        ul.append(li);
+      });
+      const reset = el("button", "ghost", "Odśwież pulę " + mode); reset.type = "button"; reset.disabled = !played;
+      reset.onclick = () => { list.forEach(m => { m.played = false; m.at = null; }); commit(); };
+      box.append(head, bar, ul, reset);
+      pools.append(box);
+    });
+
+    const tb = $("log"); tb.replaceChildren();
+    S.history.forEach(h => {
+      const tr = el("tr");
+      tr.append(el("td", "d", fmt(h.at)), el("td", "d", h.mode), el("td", null, h.map), el("td", "p", (h.pact || []).join(", ") || "—"), el("td", "n", (h.nato || []).join(", ") || "—"));
+      tb.append(tr);
+    });
+    $("logEmpty").hidden = S.history.length > 0;
+  }
+
+  // ---- zdarzenia ----
+  $("addPlayer").addEventListener("submit", e => {
+    e.preventDefault(); const v = $("playerName").value.trim(); if (!v) return;
+    S.players.push({ id: uid(), name: v, active: true }); $("playerName").value = ""; commit();
+  });
+  $("addMap").addEventListener("submit", e => {
+    e.preventDefault(); const v = $("mapInput").value.trim(); if (!v) return;
+    S.maps.push({ id: uid(), name: v, mode: S.newMode, played: false, at: null }); $("mapInput").value = ""; commit();
+  });
+  ["mode3", "mode4"].forEach(i => $(i).onclick = () => { S.mode = $(i).dataset.mode; notice = ""; commit(); });
+  ["newMode3", "newMode4"].forEach(i => $(i).onclick = () => { S.newMode = $(i).dataset.mode; commit(); });
+  ["pMode3", "pMode4"].forEach(i => $(i).onclick = () => { S.playedMode = $(i).dataset.mode; commit(); });
+  $("rollTeams").onclick = () => { rollTeams(); commit(); };
+  $("swapTeams").onclick = () => {
+    S.teams = { pact: S.teams.nato, nato: S.teams.pact };
+    const h = S.history[0];
+    if (h && S.current && h.mapId === S.current.mapId && h.at === S.current.at) [h.pact, h.nato] = [h.nato, h.pact];
+    commit();
+  };
+  $("rollMap").onclick = () => doRollMap(false);
+  $("rollBoth").onclick = () => doRollMap(true);
+  $("undoMap").onclick = () => {
+    const cur = S.current; if (!cur) return;
+    const m = S.maps.find(x => x.id === cur.mapId); if (m) { m.played = false; m.at = null; }
+    if (S.history[0] && S.history[0].mapId === cur.mapId && S.history[0].at === cur.at) S.history.shift();
+    S.current = null; notice = ""; commit();
+  };
+  $("copyResult").onclick = () => copyText(resultText(), $("copyMsg"), $("copyFallback"));
+  $("markPlayed").onclick = markPlayed;
+  $("copyCode").onclick = () => { const code = toCode(S); copyText(code, $("codeMsg"), null).then(() => { if ($("codeMsg").textContent !== "Skopiowano") { $("codeInput").value = code; $("codeInput").select(); } }); };
+  let pending = null;
+  $("loadCode").onclick = () => {
+    const msg = $("loadMsg");
+    try { pending = normalize(fromCode($("codeInput").value)); msg.hidden = true; $("loadConfirm").hidden = false; }
+    catch (e) { pending = null; msg.hidden = false; msg.textContent = "Ten kod jest niepełny albo uszkodzony. Skopiuj go jeszcze raz w całości."; }
+  };
+  $("loadNo").onclick = () => { pending = null; $("loadConfirm").hidden = true; };
+  $("loadYes").onclick = () => {
+    if (!pending) return; S = pending; pending = null; notice = "";
+    $("loadConfirm").hidden = true; $("codeInput").value = "";
+    $("loadMsg").hidden = false; $("loadMsg").textContent = "Wczytano stan: " + S.players.length + " graczy, " + S.maps.length + " map, " + S.history.length + " wpisów w dzienniku.";
+    commit();
+  };
+  $("clearLog").onclick = () => { $("clearConfirm").hidden = false; };
+  $("clearNo").onclick = () => { $("clearConfirm").hidden = true; };
+  $("clearYes").onclick = () => { S.history = []; $("clearConfirm").hidden = true; commit(); };
+
+  save(); render();
+})();
+</script>
+</body>
+</html>
