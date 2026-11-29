@@ -256,7 +256,12 @@ td.p { color: var(--pact); } td.n { color: var(--nato); }
     if (!pool.length) { S.current = null; return { error: "Brak map " + S.mode + " w puli. Dodaj je niżej." }; }
     let left = pool.filter(m => !m.played);
     let reset = false;
-    if (!left.length) { pool.forEach(m => { m.played = false; m.at = null; }); left = pool; reset = true; }
+    if (!left.length) {
+      pool.forEach(m => { m.played = false; m.at = null; });
+      const lastId = S.current && S.current.mapId;
+      left = pool.length > 1 ? pool.filter(m => m.id !== lastId) : pool; // bez tej samej mapy dwa razy z rzędu
+      reset = true;
+    }
     const m = left[rnd(left.length)];
     m.played = true; m.at = Date.now();
     const remaining = pool.filter(x => !x.played).length;
